@@ -7,6 +7,7 @@
     "build": "ugly-app build",
     "publish:assets": "ugly-app publish:assets",
     "purge:assets": "ugly-app purge:assets",
+    "db:schema-gen": "ugly-app db:schema-gen",
     "db:migrate": "ugly-app db:migrate",
     "deploy": "ugly-app deploy",
     "prod": "ugly-app prod",
