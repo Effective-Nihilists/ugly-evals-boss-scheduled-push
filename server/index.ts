@@ -17,6 +17,7 @@ import type { CronHandlers } from 'ugly-app/shared';
 import { dbDefaults } from 'ugly-app/shared';
 import { messages, requests } from '../shared/api';
 import type { Todo } from '../shared/collections';
+import type { ScheduledPush } from '../shared/collections';
 import { collections } from '../shared/collections';
 import { cronTasks } from '../shared/cron';
 import { experiments } from '../shared/experiments';
@@ -33,6 +34,22 @@ const cronHandlers: CronHandlers<typeof cronTasks> = {
       [thirtyDaysAgo.getTime()],
     );
     console.log(`[Cron] dailyCleanup: deleted ${result.rowCount} old completed todos`);
+  },
+  deliverScheduledPushes: async () => {
+    const now = Date.now();
+    const rows = await app.db.getDocs(collections.scheduledPush, { filter: { status: 'pending', sendAt: { $lte: now } } });
+    console.log(`[Cron] deliverScheduledPushes: ${rows.length} pending push(es) to deliver`);
+    for (const d of rows) {
+      try {
+        const result = await pushSend({ targetUserId: d.targetUserId, title: d.title, body: d.body, path: '' });
+        const newStatus: 'sent' | 'failed' = result.sent ? 'sent' : 'failed';
+        await app.db.setDoc(collections.scheduledPush, { ...d, status: newStatus, updated: new Date() });
+        console.log(`[Cron] push ${d._id}: ${newStatus}`);
+      } catch (e) {
+        console.error(`[Cron] push ${d._id} failed:`, e);
+        await app.db.setDoc(collections.scheduledPush, { ...d, status: 'failed', updated: new Date() });
+      }
+    }
   },
 };
 
@@ -111,6 +128,28 @@ const app = createApp(
 
     sendTestEmail: async (_userId, { userId, subject, html, id }) => {
       await emailSend({ userId, subject, html, id });
+      return { ok: true };
+    },
+
+    schedulePush: async (userId, { targetUserId, sendAt, title, body }) => {
+      const _id = crypto.randomUUID();
+      const push: ScheduledPush = { _id, userId, targetUserId, sendAt, title, body, status: 'pending', ...dbDefaults() };
+      await app.db.setDoc(collections.scheduledPush, push);
+      return { id: _id };
+    },
+
+    listScheduledPushes: async (userId: string, { status }: { status?: 'pending' | 'sent' | 'failed' | undefined }): Promise<{ pushes: Array<{ _id: string; targetUserId: string; sendAt: number; title: string; body: string; status: 'pending' | 'sent' | 'failed' }> }> => {
+      const docs: ScheduledPush[] = await app.db.getDocs<ScheduledPush>(collections.scheduledPush, { filter: { userId } });
+      const pushes = docs
+        .filter(d => !status || d.status === status)
+        .map(d => ({ _id: d._id, targetUserId: d.targetUserId, sendAt: d.sendAt, title: d.title, body: d.body, status: d.status }));
+      return { pushes };
+    },
+
+    cancelScheduledPush: async (userId, { pushId }) => {
+      const push = await app.db.getDoc(collections.scheduledPush, pushId);
+      if (!push || push.userId !== userId) throw new Error('Scheduled push not found');
+      await app.db.deleteDoc(collections.scheduledPush, pushId);
       return { ok: true };
     },
   } satisfies RequestHandlers<typeof requests>,
