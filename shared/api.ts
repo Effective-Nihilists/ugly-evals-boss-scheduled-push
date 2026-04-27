@@ -90,6 +90,37 @@ export const requests = defineRequests({
   //   input: z.object({ id: z.string() }),
   //   output: z.object({ data: z.string() }),
   // }),
+
+  // Scheduled push notifications
+  schedulePush: authReq({
+    input: z.object({
+      targetUserId: z.string(),
+      sendAt: z.number(),
+      title: z.string().min(1).max(200),
+      body: z.string().max(500),
+    }),
+    output: z.object({ id: z.string() }),
+    rateLimit: { max: 20, window: 60 },
+  }),
+
+  listScheduledPushes: authReq({
+    input: z.object({}),
+    output: z.object({
+      pushes: z.array(z.object({
+        id: z.string(),
+        targetUserId: z.string(),
+        sendAt: z.number(),
+        title: z.string(),
+        body: z.string(),
+        status: z.enum(['pending', 'sent', 'failed']),
+      })),
+    }),
+  }),
+
+  cancelScheduledPush: authReq({
+    input: z.object({ pushId: z.string() }),
+    output: z.object({ ok: z.boolean() }),
+  }),
 });
 
 export const messages = defineMessages({
