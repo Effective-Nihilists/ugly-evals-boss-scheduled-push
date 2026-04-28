@@ -16,7 +16,7 @@ import { enableCollab } from 'ugly-app/collab/server';
 import type { CronHandlers } from 'ugly-app/shared';
 import { dbDefaults } from 'ugly-app/shared';
 import { messages, requests } from '../shared/api';
-import type { Todo } from '../shared/collections';
+import type { ScheduledPush, Todo } from '../shared/collections';
 import { collections } from '../shared/collections';
 import { cronTasks } from '../shared/cron';
 import { experiments } from '../shared/experiments';
@@ -33,6 +33,32 @@ const cronHandlers: CronHandlers<typeof cronTasks> = {
       [thirtyDaysAgo.getTime()],
     );
     console.log(`[Cron] dailyCleanup: deleted ${result.rowCount} old completed todos`);
+  },
+  processScheduledPushes: async () => {
+    const now = Date.now();
+    const due = await app.db.find(collections.scheduledPush, {
+      status: 'pending',
+      sendAt: { $lte: now },
+    });
+    for (const item of due) {
+      try {
+        const result = await pushSend({
+          targetUserId: item.targetUserId,
+          title: item.title,
+          body: item.body,
+          path: '',
+        });
+        await app.db.setDocFields(collections.scheduledPush, item._id, {
+          status: result.sent ? 'sent' : 'failed',
+        });
+      } catch (e) {
+        console.error('[Cron] processScheduledPushes error:', e);
+        await app.db.setDocFieldsOrIgnore(collections.scheduledPush, item._id, {
+          status: 'failed',
+          error: e instanceof Error ? e.message : String(e),
+        });
+      }
+    }
   },
 };
 
@@ -58,6 +84,46 @@ const app = createApp(
       const todo = await app.db.getDoc(collections.todo, todoId);
       if (!todo?.userId || todo.userId !== userId) throw new Error('Todo not found');
       await app.db.deleteDoc(collections.todo, todoId);
+      return { ok: true };
+    },
+
+    schedulePush: async (userId, { targetUserId, sendAt, title, body }) => {
+      const _id = crypto.randomUUID();
+      const doc: ScheduledPush = {
+        _id,
+        userId,
+        targetUserId,
+        sendAt,
+        title,
+        body,
+        status: 'pending',
+        ...dbDefaults(),
+      };
+      await app.db.setDoc(collections.scheduledPush, doc);
+      return { id: _id };
+    },
+
+    listMyScheduled: async (userId): Promise<{ items: Array<{ id: string; targetUserId: string; sendAt: number; title: string; body: string; status: string }> }> => {
+      const items: ScheduledPush[] = await app.db.find(collections.scheduledPush, {
+        userId,
+        status: 'pending',
+      });
+      return {
+        items: items.map((p: ScheduledPush) => ({
+          id: p._id,
+          targetUserId: p.targetUserId,
+          sendAt: p.sendAt,
+          title: p.title,
+          body: p.body,
+          status: p.status,
+        })),
+      };
+    },
+
+    cancelScheduled: async (userId, { id }) => {
+      const doc = await app.db.getDoc(collections.scheduledPush, id);
+      if (!doc || doc.userId !== userId) throw new Error('Scheduled push not found');
+      await app.db.setDocFields(collections.scheduledPush, id, { status: 'cancelled' });
       return { ok: true };
     },
 

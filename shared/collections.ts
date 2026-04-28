@@ -31,6 +31,17 @@ export const CollabDocSchema = z.object({
 });
 export type CollabDoc = InferDocType<typeof CollabDocSchema>;
 
+export const ScheduledPushSchema = z.object({
+  userId: z.string(),
+  targetUserId: z.string(),
+  sendAt: z.number(),
+  title: z.string(),
+  body: z.string(),
+  status: z.enum(['pending', 'sent', 'failed', 'cancelled']),
+  error: z.string().optional(),
+});
+export type ScheduledPush = InferDocType<typeof ScheduledPushSchema>;
+
 // --- Collections ---
 // meta options:
 //   cache        – cache docs in memory LRU (good for small, frequently read collections)
@@ -58,6 +69,10 @@ export const collections = defineCollections({
   collabDoc: {
     schema: CollabDocSchema,
     meta: { cache: false, trackable: false, public: false, cascadeFrom: null },
+  },
+  scheduledPush: {
+    schema: ScheduledPushSchema,
+    meta: { cache: false, trackable: true, public: false, cascadeFrom: null, trackKeys: ['userId'] },
   },
 });
 

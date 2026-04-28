@@ -5,4 +5,8 @@ export const cronTasks = defineCronTasks({
     schedule: '0 3 * * *', // 3 AM UTC daily
     description: 'Delete completed todos older than 30 days',
   }),
+  processScheduledPushes: cronTask({
+    schedule: '* * * * *', // every minute
+    description: 'Deliver pending scheduled push notifications whose sendAt has passed',
+  }),
 });

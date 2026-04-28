@@ -31,6 +31,36 @@ export const requests = defineRequests({
     rateLimit: { max: 10, window: 60 },
   }),
 
+  // Scheduled push — schedule, list, cancel
+  schedulePush: authReq({
+    input: z.object({
+      targetUserId: z.string().min(1),
+      sendAt: z.number().int(),
+      title: z.string().min(1).max(200),
+      body: z.string().max(500),
+    }),
+    output: z.object({ id: z.string() }),
+  }),
+
+  listMyScheduled: authReq({
+    input: z.object({}),
+    output: z.object({
+      items: z.array(z.object({
+        id: z.string(),
+        targetUserId: z.string(),
+        sendAt: z.number(),
+        title: z.string(),
+        body: z.string(),
+        status: z.string(),
+      })),
+    }),
+  }),
+
+  cancelScheduled: authReq({
+    input: z.object({ id: z.string() }),
+    output: z.object({ ok: z.boolean() }),
+  }),
+
   // Email test — send an email via the app's email sender
   sendTestEmail: authReq({
     input: z.object({
