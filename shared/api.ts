@@ -85,6 +85,37 @@ export const requests = defineRequests({
     output: z.object({ ok: z.boolean() }),
   }),
 
+  // Scheduled push — schedule a push for future delivery
+  schedulePush: authReq({
+    input: z.object({
+      targetUserId: z.string().min(1),
+      sendAt: z.number().int().positive(),
+      title: z.string().min(1).max(200),
+      body: z.string().max(500),
+    }),
+    output: z.object({ id: z.string() }),
+    rateLimit: { max: 20, window: 60 },
+  }),
+
+  // Scheduled push — list my pending scheduled pushes
+  listMyScheduledPushes: authReq({
+    input: z.object({}),
+    output: z.object({ pushes: z.array(z.object({
+      _id: z.string(),
+      targetUserId: z.string(),
+      sendAt: z.number(),
+      title: z.string(),
+      body: z.string(),
+      status: z.string(),
+    })) }),
+  }),
+
+  // Scheduled push — cancel a scheduled push
+  cancelScheduledPush: authReq({
+    input: z.object({ pushId: z.string() }),
+    output: z.object({ ok: z.boolean() }),
+  }),
+
   // Example: public request — userId is string | null
   // getPublicData: req({
   //   input: z.object({ id: z.string() }),
